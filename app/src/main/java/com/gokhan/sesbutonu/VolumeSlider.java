@@ -51,7 +51,9 @@ class VolumeSlider extends View {
         cv.save();
         cv.clipPath(clip);
         paint.setShader(null);
-        paint.setColor(0x66201028);
+        paint.setColor(Prefs.skin(getContext()).card & 0x00FFFFFF | 0xCC000000);
+        cv.drawRect(rect, paint);
+        paint.setColor(0x55000000);
         cv.drawRect(rect, paint);
         float top = h - h * (value - min) / (float) (max - min);
         paint.setColor(0xFFFFFFFF);

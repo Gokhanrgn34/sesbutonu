@@ -7,7 +7,7 @@ JAR=${ANDROID_JAR:-/usr/lib/android-sdk/platforms/android-23/android.jar}
 rm -rf build && mkdir -p build/gen build/classes
 aapt2 compile --dir app/src/main/res -o build/res.zip
 aapt2 link -I "$JAR" --manifest app/src/main/AndroidManifest.xml --java build/gen \
-  --min-sdk-version 26 --target-sdk-version 33 --version-code 1 --version-name 1.0 \
+  --min-sdk-version 26 --target-sdk-version 33 --version-code 2 --version-name 1.1 \
   -o build/base.apk build/res.zip
 javac -nowarn -encoding utf-8 -source 8 -target 8 -bootclasspath "$JAR" -d build/classes \
   $(find app/src/main/java build/gen -name '*.java')

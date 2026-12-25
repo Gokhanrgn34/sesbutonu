@@ -354,11 +354,12 @@ public class FloatService extends Service {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setClickable(true);
-        card.setBackground(Ui.round(this, 0xEE3D1A36, 28));
+        final Prefs.Skin skin = Prefs.skin(this);
+        card.setBackground(Ui.round(this, skin.card & 0x00FFFFFF | 0xF2000000, 28));
         int pad = Ui.dp(this, 14);
         card.setPadding(pad, pad, pad, pad);
 
-        TextView title = Ui.text(this, "Ses", 18, 0xFFFFFFFF);
+        TextView title = Ui.text(this, "Ses", 18, skin.fg);
         title.setGravity(Gravity.CENTER);
         card.addView(title);
 
@@ -390,7 +391,7 @@ public class FloatService extends Service {
         }
 
         View line = new View(this);
-        line.setBackgroundColor(0x55FFFFFF);
+        line.setBackgroundColor(skin.accent);
         card.addView(line, new LinearLayout.LayoutParams(-1, Ui.dp(this, 1)));
 
         LinearLayout bottom = new LinearLayout(this);
@@ -407,6 +408,7 @@ public class FloatService extends Service {
     private ImageView key(int icon) {
         ImageView v = new ImageView(this);
         v.setImageResource(icon);
+        v.setColorFilter(Prefs.skin(this).fg);
         v.setScaleType(ImageView.ScaleType.CENTER);
         int p = Ui.dp(this, 12);
         v.setPadding(p, p, p, p);
