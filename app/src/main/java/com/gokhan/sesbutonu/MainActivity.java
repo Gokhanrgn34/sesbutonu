@@ -1,6 +1,13 @@
 package com.gokhan.sesbutonu;
 
 import android.app.Activity;
+import java.net.URL;
+import java.net.HttpURLConnection;
+import java.io.InputStreamReader;
+import java.io.BufferedReader;
+import android.widget.Toast;
+import android.content.DialogInterface;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
@@ -25,6 +32,8 @@ import java.util.List;
 /** Ayarlar ekranı. */
 public class MainActivity extends Activity {
     private Prefs.Skin skin;
+
+    private static final String REPO = "https://github.com/Gokhanrgn34/sesbutonu/raw/main/";
 
     private SharedPreferences pr;
     private LinearLayout page;
@@ -85,7 +94,7 @@ public class MainActivity extends Activity {
         flag(c, "Telefon açılınca başlat", "Yeniden başlatınca buton geri gelir.", "boot", true);
 
         c = card("Buton");
-        seek(c, "Buton boyutu", "size", 36, 80, 52, " dp");
+        seek(c, "Buton boyutu", "size", 20, 72, 36, " dp");
         seek(c, "Boştayken görünürlük", "alpha", 15, 100, 60, "%");
         flag(c, "Kenara yapış", "Bırakınca en yakın kenara gider.", "snap", true);
 
@@ -106,6 +115,14 @@ public class MainActivity extends Activity {
         link(c, "Rahatsız Etmeyin izni", "Panelden sessize alabilmek için gerekli.",
                 new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
         link(c, "Gelişmiş ses ayarları", "Telefonun kendi ses ayarlarını aç.", new Intent(Settings.ACTION_SOUND_SETTINGS));
+
+        c = card("Güncelleme");
+        action(c, "Güncellemeyi denetle", "Yüklü sürüm: " + versionName() + ". Ayarların korunur.",
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        checkUpdate();
+                    }
+                });
 
         TextView tip = Ui.text(this, "İpucu: Butona dokun → ses. Basılı tut → ayarlar. Sürükle → taşı.", 13, skin.sub);
         tip.setPadding(Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8), 0);
@@ -276,6 +293,71 @@ public class MainActivity extends Activity {
             }
         });
         c.addView(l);
+    }
+
+    private void action(LinearLayout c, String title, String sub, View.OnClickListener l) {
+        divider(c);
+        LinearLayout box = labels(title, sub);
+        box.setOnClickListener(l);
+        c.addView(box);
+    }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "?";
+        }
+    }
+
+    /** GitHub'daki sürüm numarasına bakar, yenisi varsa indirme linkini açar. */
+    private void checkUpdate() {
+        Toast.makeText(this, "Denetleniyor…", Toast.LENGTH_SHORT).show();
+        new Thread(new Runnable() {
+            public void run() {
+                int latest = -1;
+                try {
+                    HttpURLConnection h = (HttpURLConnection) new URL(REPO + "version.txt").openConnection();
+                    h.setConnectTimeout(8000);
+                    h.setReadTimeout(8000);
+                    BufferedReader in = new BufferedReader(new InputStreamReader(h.getInputStream()));
+                    latest = Integer.parseInt(in.readLine().trim());
+                    in.close();
+                } catch (Exception ignored) {
+                }
+                final int found = latest;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        showUpdate(found);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void showUpdate(int latest) {
+        if (isFinishing()) return;
+        int current = 0;
+        try {
+            current = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Exception ignored) {
+        }
+        if (latest < 0) {
+            Toast.makeText(this, "Denetlenemedi, internetini kontrol et", Toast.LENGTH_LONG).show();
+        } else if (latest <= current) {
+            Toast.makeText(this, "En son sürüm yüklü", Toast.LENGTH_LONG).show();
+        } else {
+            new AlertDialog.Builder(this)
+                    .setTitle("Yeni sürüm var")
+                    .setMessage("İndirip eskisinin üzerine kur. Ayarların silinmez.")
+                    .setPositiveButton("İndir", new DialogInterface.OnClickListener() {
+                        public void onClick(DialogInterface d, int which) {
+                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(REPO + "apk/SesButonu.apk")));
+                        }
+                    })
+                    .setNegativeButton("Sonra", null)
+                    .show();
+        }
     }
 
     private void themes(LinearLayout c) {

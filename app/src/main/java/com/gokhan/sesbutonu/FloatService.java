@@ -6,6 +6,13 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.widget.Switch;
+import android.widget.SeekBar;
+import android.widget.ScrollView;
+import android.widget.CompoundButton;
+import android.view.ContextThemeWrapper;
+import android.graphics.drawable.GradientDrawable;
+import android.content.res.ColorStateList;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
@@ -44,6 +51,8 @@ public class FloatService extends Service {
     private static final int OVERLAY = 2038; // TYPE_APPLICATION_OVERLAY
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Eq eq = new Eq();
+    private boolean keepOpen;
     private WindowManager wm;
     private AudioManager am;
     private View button, panel;
@@ -106,6 +115,7 @@ public class FloatService extends Service {
         closePanel();
         removeButton();
         addButton();
+        if (Prefs.get(this).getBoolean("eqOn", false)) eq.open(this);
         running = true;
         return START_STICKY;
     }
@@ -116,6 +126,7 @@ public class FloatService extends Service {
         handler.removeCallbacksAndMessages(null);
         closePanel();
         removeButton();
+        eq.release();
         unregisterReceiver(receiver);
         super.onDestroy();
     }
@@ -200,7 +211,7 @@ public class FloatService extends Service {
 
     private void addButton() {
         final SharedPreferences pr = Prefs.get(this);
-        final int size = Ui.dp(this, pr.getInt("size", 52));
+        final int size = Ui.dp(this, pr.getInt("size", 36));
         int[] theme = Prefs.colors(this);
         if (pr.getInt("theme", 0) == 0) theme = new int[]{0xFF8FC2FF, 0xFFD58CFF};
         button = new Bubble(this, theme);
@@ -279,6 +290,7 @@ public class FloatService extends Service {
 
     private void closePanel() {
         handler.removeCallbacks(autoClose);
+        keepOpen = false;
         sliders.clear();
         streams.clear();
         if (panel != null) wm.removeView(panel);
@@ -289,7 +301,7 @@ public class FloatService extends Service {
     private void touchPanel() {
         handler.removeCallbacks(autoClose);
         int sec = Prefs.get(this).getInt("timeout", 5);
-        if (sec > 0) handler.postDelayed(autoClose, sec * 1000L);
+        if (sec > 0 && !keepOpen) handler.postDelayed(autoClose, sec * 1000L);
     }
 
     private void showPanel(boolean full) {
@@ -397,7 +409,7 @@ public class FloatService extends Service {
         LinearLayout bottom = new LinearLayout(this);
         bottom.addView(shortcut(R.drawable.ic_bt, Settings.ACTION_BLUETOOTH_SETTINGS), new LinearLayout.LayoutParams(0, -2, 1));
         bottom.addView(ringerKey(), new LinearLayout.LayoutParams(0, -2, 1));
-        bottom.addView(shortcut(R.drawable.ic_eq, "android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL"), new LinearLayout.LayoutParams(0, -2, 1));
+        bottom.addView(eqKey(), new LinearLayout.LayoutParams(0, -2, 1));
         bottom.addView(shortcut(R.drawable.ic_tune, null), new LinearLayout.LayoutParams(0, -2, 1));
         card.addView(bottom);
 
@@ -458,15 +470,148 @@ public class FloatService extends Service {
                     return;
                 }
                 closePanel();
-                try {
-                    startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                } catch (Exception e) {
-                    // Cihazda ekolayzır yoksa ses ayarlarını aç.
-                    startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                }
+                startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             }
         });
         return v;
+    }
+
+    private View eqKey() {
+        ImageView v = key(R.drawable.ic_eq);
+        v.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View view) {
+                showEq();
+            }
+        });
+        return v;
+    }
+
+    private void showEq() {
+        closePanel();
+        keepOpen = true;
+        final Context c = new ContextThemeWrapper(this, android.R.style.Theme_Material);
+        final Prefs.Skin skin = Prefs.skin(this);
+        FrameLayout root = new FrameLayout(this);
+        root.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                closePanel();
+            }
+        });
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.VERTICAL);
+        int pad = Ui.dp(this, 16);
+        card.setPadding(pad, pad, pad, pad);
+        TextView title = Ui.text(c, "Ekolayzır", 20, skin.fg);
+        title.setGravity(Gravity.CENTER);
+        card.addView(title);
+
+        if (!eq.open(this)) {
+            card.addView(Ui.text(c, "Bu telefon uygulamaların genel ekolayzır kullanmasına izin vermiyor.", 15, skin.sub));
+            card.addView(action(c, "Telefonun ses ayarlarını aç", new View.OnClickListener() {
+                public void onClick(View v) {
+                    closePanel();
+                    startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                }
+            }));
+        } else {
+            Switch on = new Switch(c);
+            on.setText("Ekolayzır açık");
+            on.setTextColor(skin.fg);
+            on.setChecked(Prefs.get(this).getBoolean("eqOn", false));
+            on.setThumbTintList(ColorStateList.valueOf(skin.accent));
+            on.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+                public void onCheckedChanged(CompoundButton b, boolean checked) {
+                    Prefs.get(FloatService.this).edit().putBoolean("eqOn", checked).apply();
+                    eq.apply(FloatService.this);
+                }
+            });
+            card.addView(on);
+
+            LinearLayout row = null;
+            for (int i = 0; i < Eq.PRESETS.length; i++) {
+                if (i % 3 == 0) {
+                    row = new LinearLayout(c);
+                    card.addView(row);
+                }
+                final int preset = i;
+                row.addView(action(c, Eq.PRESETS[i], new View.OnClickListener() {
+                    public void onClick(View v) {
+                        Prefs.get(FloatService.this).edit().putBoolean("eqOn", true).apply();
+                        eq.preset(FloatService.this, preset);
+                        showEq();
+                    }
+                }), new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            for (int b = 0; b < eq.bands(); b++) {
+                int hz = eq.hz(b);
+                String name = hz >= 1000 ? (hz / 100 / 10f) + " kHz" : hz + " Hz";
+                eqSeek(c, card, name, "eqBand" + b, eq.min(), eq.max(), eq.level(this, b), true);
+            }
+            if (eq.hasBass()) {
+                eqSeek(c, card, "Bas güçlendirme", "bass", 0, 1000, Prefs.get(this).getInt("bass", 0), false);
+            }
+        }
+
+        ScrollView scroll = new ScrollView(c);
+        scroll.setClickable(true);
+        scroll.setBackground(Ui.round(this, skin.card & 0x00FFFFFF | 0xF5000000, 28));
+        scroll.addView(card);
+        int width = Math.min(screenW() - Ui.dp(this, 24), Ui.dp(this, 400));
+        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(width, -2, Gravity.CENTER);
+        fp.topMargin = fp.bottomMargin = Ui.dp(this, 48);
+        root.addView(scroll, fp);
+        panel = root;
+        button.setVisibility(View.GONE);
+        WindowManager.LayoutParams lp = params(-1, -1);
+        lp.flags |= WindowManager.LayoutParams.FLAG_DIM_BEHIND;
+        lp.dimAmount = 0.45f;
+        wm.addView(panel, lp);
+    }
+
+    private TextView action(Context c, String label, View.OnClickListener l) {
+        Prefs.Skin skin = Prefs.skin(this);
+        TextView t = Ui.text(c, label, 14, skin.fg);
+        t.setGravity(Gravity.CENTER);
+        int p = Ui.dp(this, 10);
+        t.setPadding(p, p, p, p);
+        GradientDrawable d = Ui.round(this, 0, 14);
+        d.setStroke(Ui.dp(this, 1), skin.accent);
+        t.setBackground(d);
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    private void eqSeek(Context c, LinearLayout card, final String name, final String key, final int min, int max,
+                        int value, final boolean band) {
+        Prefs.Skin skin = Prefs.skin(this);
+        final TextView label = Ui.text(c, eqLabel(name, value, band), 13, skin.sub);
+        label.setPadding(0, Ui.dp(this, 10), 0, 0);
+        card.addView(label);
+        SeekBar s = new SeekBar(c);
+        s.setMax(max - min);
+        s.setProgress(value - min);
+        s.setProgressTintList(ColorStateList.valueOf(skin.accent));
+        s.setThumbTintList(ColorStateList.valueOf(skin.accent));
+        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                int v = progress + min;
+                label.setText(eqLabel(name, v, band));
+                Prefs.get(FloatService.this).edit().putInt(key, v).putBoolean("eqOn", true).apply();
+                eq.apply(FloatService.this);
+            }
+
+            public void onStartTrackingTouch(SeekBar bar) {
+            }
+
+            public void onStopTrackingTouch(SeekBar bar) {
+            }
+        });
+        card.addView(s);
+    }
+
+    private static String eqLabel(String name, int v, boolean band) {
+        return name + ":  " + (band ? (v > 0 ? "+" : "") + (v / 100) + " dB" : (v / 10) + "%");
     }
 
     private void askPolicy() {
